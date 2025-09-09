@@ -104,7 +104,12 @@ func (s *SubscriptionService) UpdateSubscription(ctx context.Context, params mod
 		return models.Subscription{}, fmt.Errorf("database error: %w", err)
 	}
 
-	if params.EndDate.Before(old.StartDate) {
+	newStartDate := old.StartDate
+	if !params.StartDate.IsZero() {
+		newStartDate = params.StartDate
+	}
+
+	if params.EndDate.Before(newStartDate) {
 		s.log.Warn("Invalid end date attempt",
 			zap.String("id", params.ID.String()),
 			zap.Time("start_date", old.StartDate),
@@ -116,14 +121,16 @@ func (s *SubscriptionService) UpdateSubscription(ctx context.Context, params mod
 	s.log.Debug("Prepared update parameters",
 		zap.String("id", params.ID.String()),
 		zap.Int("price", params.Price),
+		zap.Time("start_date_value", newStartDate),
 		zap.Bool("end_date_valid", pgEndDate.Valid),
 		zap.Time("end_date_value", pgEndDate.Time),
 	)
 
 	sub, err := s.store.UpdateSubscription(ctx, db.UpdateSubscriptionParams{
-		ID:      params.ID,
-		Price:   int32(params.Price),
-		EndDate: pgEndDate,
+		ID:        params.ID,
+		Price:     int32(params.Price),
+		StartDate: newStartDate,
+		EndDate:   pgEndDate,
 	})
 
 	if err != nil {
