@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"log"
 	"net/http"
+	"os"
 )
 
 type Server struct {
@@ -64,6 +65,21 @@ func (s *Server) setupRouter(r *gin.Engine) {
 	r.DELETE("/subscriptions/:id", subHandler.Delete)
 	r.GET("/subscriptions", subHandler.List)
 	r.GET("/subscriptions/cost", subHandler.CalculateTotalCostForPeriod)
+
+	r.StaticFile("/swagger.yaml", "./docs/swagger.yaml")
+	r.LoadHTMLGlob("docs/*")
+
+	r.GET("/swagger", func(ctx *gin.Context) {
+		data, err := os.ReadFile("./docs/swagger_index.html")
+		if err != nil {
+			logger.Error("Failed to read swagger_index.html", zap.Error(err))
+			ctx.AbortWithStatus(http.StatusInternalServerError)
+			return
+		}
+
+		ctx.Header("Content-Type", "text/html; charset=utf-8")
+		ctx.String(http.StatusOK, string(data))
+	})
 }
 
 func (s *Server) setupLogger() *zap.Logger {
