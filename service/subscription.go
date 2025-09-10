@@ -109,7 +109,7 @@ func (s *SubscriptionService) UpdateSubscription(ctx context.Context, params mod
 		newStartDate = params.StartDate
 	}
 
-	if params.EndDate.Before(newStartDate) {
+	if pgEndDate.Valid && params.EndDate.Before(newStartDate) {
 		s.log.Warn("Invalid end date attempt",
 			zap.String("id", params.ID.String()),
 			zap.Time("start_date", old.StartDate),

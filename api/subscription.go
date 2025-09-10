@@ -99,7 +99,7 @@ func (h *SubscriptionHandler) Create(ctx *gin.Context) {
 
 type UpdateSubscriptionRequest struct {
 	Price     int    `json:"price" binding:"required,gt=0"`
-	StartDate string `json:"start_date" binding:"omitempty,monthyear"`
+	StartDate string `json:"start_date" binding:"monthyear"`
 	EndDate   string `json:"end_date" binding:"omitempty,monthyear"`
 }
 
@@ -226,10 +226,10 @@ func (h *SubscriptionHandler) Get(ctx *gin.Context) {
 }
 
 type ListSubscriptionsRequest struct {
-	UserID      uuid.UUID `form:"user_id" binding:"omitempty,uuid"`
-	ServiceName string    `form:"service_name" binding:"omitempty"`
-	Limit       int       `form:"limit" binding:"omitempty,gt=0,lte=100"`
-	Page        int       `form:"page" binding:"omitempty,gt=0"`
+	UserID      string `form:"user_id" binding:"omitempty,uuid"`
+	ServiceName string `form:"service_name" binding:"omitempty"`
+	Limit       int    `form:"limit" binding:"omitempty,gt=0,lte=100"`
+	Page        int    `form:"page" binding:"omitempty,gt=0"`
 }
 
 type ListSubscriptionsResponse struct {
@@ -258,8 +258,14 @@ func (h *SubscriptionHandler) List(ctx *gin.Context) {
 		req.Page = 1
 	}
 
+	id, err := uuid.Parse(req.UserID)
+	if err != nil && id != uuid.Nil {
+		ctx.Error(errors.BadRequest(err, "Invalid user ID format"))
+		return
+	}
+
 	params := models.ListSubscriptionsParams{
-		UserID:      req.UserID,
+		UserID:      id,
 		ServiceName: req.ServiceName,
 		Limit:       req.Limit,
 		Page:        req.Page,
@@ -299,10 +305,10 @@ func (h *SubscriptionHandler) List(ctx *gin.Context) {
 }
 
 type CalculateSubscriptionRequest struct {
-	UserID      uuid.UUID `form:"user_id" binding:"omitempty,uuid"`
-	ServiceName string    `form:"service_name" binding:"omitempty"`
-	StartPeriod string    `form:"start_period" binding:"required,monthyear"`
-	EndPeriod   string    `form:"end_period" binding:"required,monthyear"`
+	UserID      string `form:"user_id" binding:"omitempty,uuid"`
+	ServiceName string `form:"service_name" binding:"omitempty"`
+	StartPeriod string `form:"start_period" binding:"required,monthyear"`
+	EndPeriod   string `form:"end_period" binding:"required,monthyear"`
 }
 
 type TotalCostResponse struct {
@@ -333,11 +339,17 @@ func (h *SubscriptionHandler) CalculateTotalCostForPeriod(ctx *gin.Context) {
 		return
 	}
 
+	id, err := uuid.Parse(req.UserID)
+	if err != nil && id != uuid.Nil {
+		ctx.Error(errors.BadRequest(err, "Invalid user ID format"))
+		return
+	}
+
 	sum, err := h.service.CalculateTotalCostForPeriod(ctx, models.CountSubscriptionPricePeriodParams{
 		ServiceName: req.ServiceName,
 		StartPeriod: startPeriod,
 		EndPeriod:   endPeriod,
-		UserID:      req.UserID,
+		UserID:      id,
 	})
 	if err != nil {
 		ctx.Error(errors.Internal(err, "Failed to calculate total cost for period"))
