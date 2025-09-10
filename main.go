@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/m1ll3r1337/SubscriptionService/api"
 	"github.com/m1ll3r1337/SubscriptionService/config"
 	db "github.com/m1ll3r1337/SubscriptionService/db/sqlc"
 	"log"
+	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 func main() {
@@ -24,16 +29,26 @@ func main() {
 		cfg.DbName,
 		cfg.DbSSLMode)
 	dbpool, err := pgxpool.New(context.Background(), dbSource)
-	if err != nil {
-		log.Fatalf("Unable to create connection pool: %v\n", err)
-	}
-
-	defer dbpool.Close()
 	store := db.NewSQLStore(dbpool)
-	server := api.NewServer(store)
+	server := api.NewServer(cfg, store)
 
-	err = server.Run(cfg.ServerAddress)
-	if err != nil {
-		log.Fatal(err)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		if err := server.Run(cfg.ServerAddress); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Fatalf("Server forced to shutdown: %v", err)
 	}
+
+	log.Println("Server exited properly")
 }

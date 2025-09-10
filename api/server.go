@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
@@ -10,23 +11,34 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"log"
+	"net/http"
 )
 
 type Server struct {
 	store  db.Store
-	router *gin.Engine
+	httpServer *http.Server
 	config config.Config
 }
 
-func NewServer(store db.Store) *Server {
+func NewServer(config config.Config, store db.Store) *Server {
 	server := &Server{store: store}
-	server.setupRouter()
+
+	r := gin.Default()
+	if server.config.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	server.setupRouter(r)
+
+	server.httpServer = &http.Server{
+		Addr:    config.ServerAddress,
+		Handler: r,
+	}
 
 	return server
 }
 
-func (s *Server) setupRouter() {
-	router := gin.Default()
+func (s *Server) setupRouter(r *gin.Engine) {
 
 	logger, err := zap.NewProduction()
 	if err != nil {
@@ -44,16 +56,14 @@ func (s *Server) setupRouter() {
 		}
 	}
 
-	router.Use(ErrorHandler(logger))
+	r.Use(ErrorHandler(logger))
 
-	router.POST("/subscriptions", subHandler.Create)
-	router.GET("/subscriptions/:id", subHandler.Get)
-	router.PUT("/subscriptions/:id", subHandler.Update)
-	router.DELETE("/subscriptions/:id", subHandler.Delete)
-	router.GET("/subscriptions", subHandler.List)
-	router.GET("/subscriptions/cost", subHandler.CalculateTotalCostForPeriod)
-
-	s.router = router
+	r.POST("/subscriptions", subHandler.Create)
+	r.GET("/subscriptions/:id", subHandler.Get)
+	r.PUT("/subscriptions/:id", subHandler.Update)
+	r.DELETE("/subscriptions/:id", subHandler.Delete)
+	r.GET("/subscriptions", subHandler.List)
+	r.GET("/subscriptions/cost", subHandler.CalculateTotalCostForPeriod)
 }
 
 func (s *Server) setupLogger() *zap.Logger {
@@ -76,5 +86,13 @@ func (s *Server) setupLogger() *zap.Logger {
 }
 
 func (s *Server) Run(addr string) error {
-	return s.router.Run(addr)
+	s.httpServer.Addr = addr
+	log.Printf("Starting server on %s", addr)
+
+	return s.httpServer.ListenAndServe()}
+
+func (s *Server) Shutdown(ctx context.Context) error {
+	log.Println("Shutting down server...")
+	return s.httpServer.Shutdown(ctx)
 }
+
